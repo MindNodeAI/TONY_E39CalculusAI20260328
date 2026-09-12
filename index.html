@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>微積分公式輸入 Web App | TONY STUDIO</title>
+    <title>LaTeX 編輯器 AI 助手 | TONY STUDIO</title>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -43,7 +43,7 @@
                 <!-- Logo 區塊 -->
                 <div class="flex-shrink-0 flex items-center gap-3">
                     <img class="h-10 w-auto" src="https://i.postimg.cc/fT2sQW09/1.png" alt="TONY STUDIO Logo">
-                    <span class="font-bold text-xl text-white tracking-wide hidden md:block">微積分 AI 教學助手</span>
+                    <span class="font-bold text-xl text-white tracking-wide hidden md:block">LaTeX 編輯器 AI 助手</span>
                 </div>
                 
                 <!-- 選單與 API Key 輸入區 -->
@@ -688,11 +688,9 @@
 
         // --- AI 助教整合 (Gemini API) ---
         async function askAI() {
-            if (!apiKey) {
-                document.getElementById('apiKeyInput').focus();
-                return showToast('請先輸入並儲存您的正式 API Key', 'error');
-            }
-
+            // 取得當前輸入的 Key 或環境預設（若環境提供注入空字串機制）
+            const currentApiKey = document.getElementById('apiKeyInput').value.trim() || apiKey || "";
+            
             const inputContent = document.getElementById('formulaInput').value.trim();
             if (!inputContent) return showToast('請輸入題目或公式', 'error');
 
@@ -716,8 +714,8 @@ ${inputContent}
 3. 語氣溫和具鼓勵性。`;
 
             try {
-                // 依 TONY 老師指示，嚴格指定使用最穩定版本的 gemini-2.5-flash 正式版模型
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                // 使用 gemini-3.8-flash 模型進行生成
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${currentApiKey}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
