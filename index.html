@@ -27,11 +27,16 @@
         .toolbar-btn { transition: all 0.2s; }
         .toolbar-btn:hover { transform: translateY(-1px); }
         
-        /* 捲軸美化 */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* AI 回覆區塊內部樣式微調 */
+        .ai-markdown-list {
+            list-style-type: none;
+            padding-left: 0;
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -53,6 +58,18 @@
                         <i class="fa-solid fa-user-tie"></i>
                         <span class="hidden sm:inline">顧問簡介</span>
                     </button>
+
+                    <div class="w-px h-5 bg-slate-700 mx-1"></div> <!-- 分隔線 -->
+
+                    <!-- Firebase 登入區塊 -->
+                    <button id="loginBtn" onclick="loginWithGoogle()" class="text-slate-300 hover:text-white transition-colors text-sm font-medium flex items-center gap-1.5">
+                        <i class="fa-brands fa-google"></i>
+                        <span class="hidden sm:inline">Google 登入</span>
+                    </button>
+                    <div id="userProfile" class="hidden flex items-center gap-3">
+                        <span id="userName" class="text-sm font-medium text-emerald-400"></span>
+                        <button onclick="logout()" class="text-xs text-slate-400 hover:text-red-400 transition-colors underline">登出</button>
+                    </div>
 
                     <div class="w-px h-5 bg-slate-700 mx-1"></div> <!-- 分隔線 -->
 
@@ -118,6 +135,9 @@
                     </button>
                     <button onclick="exportToWord()" class="flex-1 bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
                         <i class="fa-solid fa-file-word mr-1"></i> 匯出 Word
+                    </button>
+                    <button onclick="saveToFirestore()" class="flex-1 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
+                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i> 儲存雲端
                     </button>
                     <button onclick="askAI()" class="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
                         <i class="fa-solid fa-robot mr-1"></i> AI 助教解析
@@ -189,6 +209,7 @@
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 bg-white">
+                                    <!-- 表格項目 -->
                                     <tr class="hover:bg-slate-50 transition-colors">
                                         <td class="px-4 py-2 font-medium">分數</td>
                                         <td class="px-4 py-2 font-mono text-xs text-blue-600 bg-blue-50/50 rounded">\frac{分子}{分母}</td>
@@ -223,15 +244,29 @@
         </div>
 
         <!-- AI 回覆區塊 -->
-        <div id="aiResponsePanel" class="hidden bg-indigo-50 border border-indigo-100 rounded-xl p-6 shadow-sm">
+        <div id="aiResponsePanel" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-6 shadow-sm mt-6">
             <h2 class="text-lg font-bold text-indigo-900 mb-4 border-b border-indigo-200 pb-2">
-                <i class="fa-solid fa-sparkles mr-2"></i>AI 助教解析結果
+                <i class="fa-solid fa-sparkles text-amber-500 mr-2"></i>AI 助教解析結果
             </h2>
-            <div id="aiLoading" class="hidden flex items-center text-indigo-500 font-medium">
-                <i class="fa-solid fa-circle-notch fa-spin mr-3"></i> AI 正在思考公式與解題步驟...
+            <div id="aiLoading" class="hidden flex items-center text-indigo-600 font-medium py-4">
+                <i class="fa-solid fa-circle-notch fa-spin mr-3"></i> AI 正在為您排版與解析公式，請稍候...
             </div>
-            <div id="aiContent" class="text-slate-800 leading-relaxed space-y-4">
+            <!-- 加大行距與字體適應度，確保閱讀舒適 -->
+            <div id="aiContent" class="text-slate-700 leading-[1.8] text-[15px] space-y-3">
                 <!-- AI 回覆內容 -->
+            </div>
+            
+            <!-- 新增：AI 解析專用功能列 -->
+            <div id="aiActionButtons" class="hidden mt-6 pt-4 border-t border-indigo-200 flex flex-wrap gap-2">
+                <button onclick="copyAIText()" class="flex-1 bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-700 px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
+                    <i class="fa-solid fa-copy mr-1"></i> 複製解析結果
+                </button>
+                <button onclick="exportToWord()" class="flex-1 bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
+                    <i class="fa-solid fa-file-word mr-1"></i> 匯出含解析 Word
+                </button>
+                <button onclick="saveAIToFirestore()" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-colors text-sm">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1"></i> 儲存解析至雲端
+                </button>
             </div>
         </div>
 
@@ -300,11 +335,117 @@
         <span id="toastMsg">訊息</span>
     </div>
 
+    <!-- Firebase SDK 初始化與邏輯 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 用戶提供的 Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtd-qxSX7YeRUPZWuIyfQsj9v1JktYW8o",
+            authDomain: "e39-latex-editor.firebaseapp.com",
+            projectId: "e39-latex-editor",
+            storageBucket: "e39-latex-editor.firebasestorage.app",
+            messagingSenderId: "983724605077",
+            appId: "1:983724605077:web:c85adec14317506883259c",
+            measurementId: "G-L396WD1BCM"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        // 綁定至 window 全域物件
+        window.loginWithGoogle = async () => {
+            try {
+                await signInWithPopup(auth, provider);
+                showToast('登入成功！', 'success');
+            } catch (error) {
+                console.error("登入錯誤:", error);
+                showToast('登入失敗: ' + error.message, 'error');
+            }
+        };
+
+        window.logout = async () => {
+            try {
+                await signOut(auth);
+                showToast('已登出', 'info');
+            } catch (error) {
+                console.error("登出錯誤:", error);
+            }
+        };
+
+        window.saveToFirestore = async () => {
+            if (!auth.currentUser) {
+                return showToast('請先使用 Google 登入才能將公式儲存至雲端', 'error');
+            }
+            
+            const content = document.getElementById('formulaInput').value;
+            if (!content.trim()) return showToast('沒有內容可以儲存', 'error');
+            
+            try {
+                showToast('正在儲存至雲端...', 'info');
+                await addDoc(collection(db, "users", auth.currentUser.uid, "formulas"), {
+                    type: "formula_only",
+                    content: content,
+                    timestamp: serverTimestamp()
+                });
+                showToast('成功儲存至雲端！', 'success');
+            } catch (error) {
+                console.error("儲存錯誤:", error);
+                showToast('儲存失敗，請檢查 Firestore 權限設定', 'error');
+            }
+        };
+
+        // 新增：儲存 AI 解析結果至雲端
+        window.saveAIToFirestore = async () => {
+            if (!auth.currentUser) {
+                return showToast('請先使用 Google 登入才能儲存至雲端', 'error');
+            }
+            
+            if (!window.currentRawAIText) {
+                return showToast('沒有解析結果可以儲存', 'error');
+            }
+            
+            const questionContent = document.getElementById('formulaInput').value;
+            
+            try {
+                showToast('正在儲存 AI 解析至雲端...', 'info');
+                await addDoc(collection(db, "users", auth.currentUser.uid, "formulas"), {
+                    type: "ai_analysis",
+                    question: questionContent,
+                    ai_response: window.currentRawAIText,
+                    timestamp: serverTimestamp()
+                });
+                showToast('AI 解析已成功儲存至雲端！', 'success');
+            } catch (error) {
+                console.error("儲存錯誤:", error);
+                showToast('儲存失敗，請檢查權限', 'error');
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            const loginBtn = document.getElementById('loginBtn');
+            const userProfile = document.getElementById('userProfile');
+            if (user) {
+                loginBtn.classList.add('hidden');
+                userProfile.classList.remove('hidden');
+                document.getElementById('userName').innerText = user.displayName || '使用者';
+            } else {
+                loginBtn.classList.remove('hidden');
+                userProfile.classList.add('hidden');
+            }
+        });
+    </script>
+
     <!-- 系統核心邏輯 -->
     <script>
         // --- 狀態管理 ---
         let apiKey = sessionStorage.getItem('gemini_api_key') || '';
         let renderTimeout;
+        window.currentRawAIText = ''; // 新增：暫存 AI 原始回覆內容
 
         // --- 學習指南折疊控制邏輯 ---
         function toggleGuide() {
@@ -312,11 +453,9 @@
             const chevron = document.getElementById('guideChevron');
             
             if (content.classList.contains('hidden')) {
-                // 展開
                 content.classList.remove('hidden');
                 chevron.classList.add('rotate-180');
             } else {
-                // 折疊
                 content.classList.add('hidden');
                 chevron.classList.remove('rotate-180');
             }
@@ -328,66 +467,50 @@
             const content = document.getElementById('bioModalContent');
             
             if (modal.classList.contains('hidden')) {
-                // 開啟 Modal
                 modal.classList.remove('hidden');
-                // 強制觸發瀏覽器重繪 (Reflow) 以便套用動畫
                 void modal.offsetWidth;
                 modal.classList.remove('opacity-0');
                 content.classList.remove('scale-95');
                 content.classList.add('scale-100');
             } else {
-                // 關閉 Modal
                 modal.classList.add('opacity-0');
                 content.classList.remove('scale-100');
                 content.classList.add('scale-95');
-                // 等待動畫結束後隱藏元素
                 setTimeout(() => {
                     modal.classList.add('hidden');
                 }, 300);
             }
         }
 
-        // 點擊背景也能關閉 Modal
         document.getElementById('bioModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                toggleBioModal();
-            }
+            if (e.target === this) toggleBioModal();
         });
 
-        // 初始化
         document.addEventListener('DOMContentLoaded', () => {
-            // 恢復 API Key 顯示
-            if (apiKey) {
-                document.getElementById('apiKeyInput').value = apiKey;
-            }
+            if (apiKey) document.getElementById('apiKeyInput').value = apiKey;
             
-            // 初始化工具列
             initToolbar();
             
-            // 綁定輸入框事件以觸發即時預覽
             const inputEl = document.getElementById('formulaInput');
             inputEl.addEventListener('input', () => {
                 clearTimeout(renderTimeout);
-                renderTimeout = setTimeout(updatePreview, 300); // Debounce 300ms
+                renderTimeout = setTimeout(updatePreview, 300);
             });
 
-            // 初始渲染
             updatePreview();
         });
 
-        // --- 安全機制：API Key 處理 ---
         function saveApiKey() {
             const inputVal = document.getElementById('apiKeyInput').value.trim();
             if (inputVal) {
                 apiKey = inputVal;
-                sessionStorage.setItem('gemini_api_key', apiKey); // 僅存於 session，關閉瀏覽器即消失
+                sessionStorage.setItem('gemini_api_key', apiKey);
                 showToast('API Key 已儲存至暫存記憶體', 'success');
             } else {
                 showToast('請輸入有效的 API Key', 'error');
             }
         }
 
-        // --- UI 元件：通知訊息 ---
         function showToast(msg, type = 'info') {
             const toast = document.getElementById('toast');
             const icon = document.getElementById('toastIcon');
@@ -403,9 +526,8 @@
             }, 3000);
         }
 
-        // --- 工具列設定 (大幅擴充版) ---
+        // --- 工具列設定 ---
         const templates = [
-            // 基礎與括號 (Basic)
             { label: '分數', tex: '\\frac{分子}{分母}', group: 'basic' },
             { label: '根號', tex: '\\sqrt{x}', group: 'basic' },
             { label: 'n次方根', tex: '\\sqrt[n]{x}', group: 'basic' },
@@ -415,7 +537,6 @@
             { label: '[ ]', tex: '\\left[  \\right]', group: 'basic' },
             { label: '{ }', tex: '\\left\\{  \\right\\}', group: 'basic' },
             
-            // 運算與關係符號 (Operator)
             { label: '×', tex: '\\times', group: 'operator' },
             { label: '÷', tex: '\\div', group: 'operator' },
             { label: '±', tex: '\\pm', group: 'operator' },
@@ -424,7 +545,6 @@
             { label: '≤', tex: '\\le', group: 'operator' },
             { label: '≥', tex: '\\ge', group: 'operator' },
             
-            // 微積分 (Calc)
             { label: '極限', tex: '\\lim_{x \\to a}', group: 'calc' },
             { label: '導數', tex: '\\frac{d}{dx}', group: 'calc' },
             { label: '二階導數', tex: '\\frac{d^2}{dx^2}', group: 'calc' },
@@ -436,7 +556,6 @@
             { label: '環積分', tex: '\\oint', group: 'calc' },
             { label: '求值界限', tex: '\\Big|_a^b', group: 'calc' },
 
-            // 代數與級數 (Series)
             { label: '求和', tex: '\\sum_{i=1}^{n}', group: 'series' },
             { label: '連乘', tex: '\\prod_{i=1}^{n}', group: 'series' },
             { label: '無窮大', tex: '\\infty', group: 'series' },
@@ -444,13 +563,11 @@
             { label: 'ln', tex: '\\ln x', group: 'series' },
             { label: 'e指數', tex: 'e^x', group: 'series' },
 
-            // 三角函數 (Trig)
             { label: 'sin', tex: '\\sin x', group: 'trig' },
             { label: 'cos', tex: '\\cos x', group: 'trig' },
             { label: 'tan', tex: '\\tan x', group: 'trig' },
             { label: '度(°)', tex: '^\\circ', group: 'trig' },
 
-            // 集合與邏輯 (Set)
             { label: '∈', tex: '\\in', group: 'set' },
             { label: '∉', tex: '\\notin', group: 'set' },
             { label: '⊂', tex: '\\subset', group: 'set' },
@@ -460,7 +577,6 @@
             { label: '∵ (因為)', tex: '\\because', group: 'set' },
             { label: '∴ (所以)', tex: '\\therefore', group: 'set' },
 
-            // 希臘字母 (Greek)
             { label: 'α', tex: '\\alpha', group: 'greek' },
             { label: 'β', tex: '\\beta', group: 'greek' },
             { label: 'γ', tex: '\\gamma', group: 'greek' },
@@ -473,7 +589,6 @@
             { label: 'σ', tex: '\\sigma', group: 'greek' },
             { label: 'Ω', tex: '\\Omega', group: 'greek' },
 
-            // 箭頭向量與矩陣 (Arrow & Matrix)
             { label: '→', tex: '\\to', group: 'arrow' },
             { label: '⇒', tex: '\\Rightarrow', group: 'arrow' },
             { label: '向量', tex: '\\vec{v}', group: 'arrow' },
@@ -484,8 +599,6 @@
 
         function initToolbar() {
             const toolbar = document.getElementById('toolbar');
-            
-            // 透過顏色進行視覺化分類，降低認知負擔
             const groups = {
                 basic: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
                 operator: 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100',
@@ -502,33 +615,27 @@
                 const btn = document.createElement('button');
                 btn.className = `toolbar-btn border px-3 py-1.5 rounded text-sm font-medium ${groups[t.group]}`;
                 btn.innerText = t.label;
-                btn.title = `點擊插入：${t.label}`; // 加入懸浮提示
+                btn.title = `點擊插入：${t.label}`;
                 btn.onclick = () => insertText(t.tex);
                 toolbar.appendChild(btn);
             });
         }
 
-        // --- 文字編輯器操作 ---
         function insertText(text) {
             const input = document.getElementById('formulaInput');
             const start = input.selectionStart;
             const end = input.selectionEnd;
             const currentVal = input.value;
             
-            // 插入文字
             input.value = currentVal.substring(0, start) + text + currentVal.substring(end);
-            
-            // 將游標移到插入文字的後方 (或是括號中，這裡簡化為後方)
             input.focus();
             input.setSelectionRange(start + text.length, start + text.length);
-            
             updatePreview();
         }
 
         function insertMathBlock() {
             insertText('\n$$\n\n$$\n');
             const input = document.getElementById('formulaInput');
-            // 將游標移到中間
             input.setSelectionRange(input.selectionStart - 5, input.selectionStart - 5);
         }
 
@@ -551,7 +658,6 @@
             navigator.clipboard.writeText(text).then(() => {
                 showToast('已複製 LaTeX 原始碼', 'success');
             }).catch(() => {
-                // Fallback
                 const textarea = document.createElement('textarea');
                 textarea.value = text;
                 document.body.appendChild(textarea);
@@ -562,7 +668,23 @@
             });
         }
 
-        // --- 即時預覽 (KaTeX) ---
+        // 新增：複製 AI 解析結果功能
+        function copyAIText() {
+            if(!window.currentRawAIText) return showToast('沒有 AI 內容可以複製', 'error');
+            
+            navigator.clipboard.writeText(window.currentRawAIText).then(() => {
+                showToast('已複製 AI 解析結果', 'success');
+            }).catch(() => {
+                const textarea = document.createElement('textarea');
+                textarea.value = window.currentRawAIText;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast('已複製 AI 解析結果', 'success');
+            });
+        }
+
         function updatePreview() {
             const rawText = document.getElementById('formulaInput').value;
             const previewContainer = document.getElementById('previewContainer');
@@ -574,23 +696,19 @@
             }
 
             try {
-                // 將換行符號轉為 <br> 以保留段落格式
-                // 注意：在 KaTeX 處理前，我們不直接替換，而是讓 auto-render 處理 DOM
                 previewContainer.innerHTML = rawText.replace(/\n/g, '<br>');
                 
-                // 使用 KaTeX 的 auto-render 功能，它能聰明地處理文字與公式混排
                 renderMathInElement(previewContainer, {
                     delimiters: [
-                        {left: '$$', right: '$$', display: true}, // 區塊公式
-                        {left: '$', right: '$', display: false},  // 行內公式
+                        {left: '$$', right: '$$', display: true},
+                        {left: '$', right: '$', display: false},
                         {left: '\\(', right: '\\)', display: false},
                         {left: '\\[', right: '\\]', display: true}
                     ],
-                    throwOnError: false, // 發生語法錯誤時顯示原始碼並標紅，而非讓整個程式崩潰
+                    throwOnError: false,
                     errorColor: '#ef4444'
                 });
 
-                // 顯示更新狀態動畫
                 status.classList.remove('opacity-0');
                 setTimeout(() => status.classList.add('opacity-0'), 1500);
 
@@ -599,7 +717,6 @@
             }
         }
 
-        // --- 匯出功能 (html2canvas) ---
         async function exportImage() {
             const previewElement = document.getElementById('previewContainer');
             if (previewElement.innerText.includes('預覽畫面將顯示於此')) {
@@ -611,7 +728,7 @@
             try {
                 const canvas = await html2canvas(previewElement, {
                     backgroundColor: '#ffffff',
-                    scale: 2 // 高解析度
+                    scale: 2
                 });
                 
                 const link = document.createElement('a');
@@ -626,21 +743,18 @@
             }
         }
 
-        // --- 匯出功能 (Word) ---
         function exportToWord() {
             const previewHtml = document.getElementById('previewContainer').innerHTML;
             const aiContentNode = document.getElementById('aiContent');
             const aiPanel = document.getElementById('aiResponsePanel');
             let aiHtml = '';
 
-            // 如果沒有內容則阻擋
             if (previewHtml.includes('預覽畫面將顯示於此')) {
                 return showToast('沒有內容可以匯出', 'error');
             }
 
             showToast('正在產生 Word 檔案...', 'info');
 
-            // 檢查 AI 助教是否有內容，有的話一併抓取
             if (!aiPanel.classList.contains('hidden') && aiContentNode.innerHTML.trim() !== '') {
                 aiHtml = `
                     <br><hr style="border: 1px solid #ccc;"><br>
@@ -649,8 +763,6 @@
                 `;
             }
 
-            // 建立 Word 認可的 HTML 結構
-            // 加上 \ufeff (BOM) 確保 Word 開啟時不會有中文亂碼
             const htmlContent = `
                 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
                 <head>
@@ -669,10 +781,7 @@
                 </html>
             `;
 
-            // 將 HTML 轉為 Blob 並觸發下載
-            const blob = new Blob(['\ufeff', htmlContent], {
-                type: 'application/msword'
-            });
+            const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
@@ -686,20 +795,66 @@
             showToast('已成功下載 Word 檔！', 'success');
         }
 
+        // --------------------------------------------------------
+        // 特製 AI 內容格式化器：安全將 Markdown 轉為 HTML，並保護公式
+        // --------------------------------------------------------
+        function formatAIResponse(text) {
+            // 1. 抽出所有 LaTeX 公式，避免被 Markdown 替換規則破壞
+            const mathMap = [];
+            let html = text.replace(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g, (match) => {
+                mathMap.push(match);
+                return `__MATH_${mathMap.length - 1}__`;
+            });
+
+            // 2. 處理 Markdown 標題 (###, #### 等) 轉換為帶有層次感樣式的 HTML
+            html = html.replace(/^### (.*$)/gim, '<h3 class="text-lg font-bold text-indigo-800 mt-6 mb-2 pb-1 border-b border-indigo-100">$1</h3>');
+            html = html.replace(/^## (.*$)/gim, '<h2 class="text-xl font-bold text-indigo-900 mt-6 mb-3 pb-1 border-b border-indigo-200">$1</h2>');
+            html = html.replace(/^# (.*$)/gim, '<h1 class="text-2xl font-bold text-indigo-900 mt-6 mb-3 pb-1 border-b border-indigo-200">$1</h1>');
+            html = html.replace(/^#### (.*$)/gim, '<h4 class="text-md font-bold text-indigo-700 mt-4 mb-2">$1</h4>');
+
+            // 3. 處理粗體 (**粗體文字**)
+            html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="text-indigo-900 font-semibold">$1</strong>');
+            
+            // 4. 處理無序列表 (* 或 -) 轉換為美觀的 Flexbox 列表，解決排版亂掉的問題
+            html = html.replace(/^\s*[\*\-]\s+(.*)$/gim, '<div class="flex items-start ml-1 mb-1.5"><span class="text-indigo-500 mr-2 mt-0.5 text-[10px]"><i class="fa-solid fa-circle"></i></span><span class="flex-1">$1</span></div>');
+
+            // 5. 處理有序列表 (1. 2. 3.)
+            html = html.replace(/^\s*(\d+)\.\s+(.*)$/gim, '<div class="flex items-start ml-1 mb-1.5"><span class="text-indigo-700 font-bold mr-2 text-right">$1.</span><span class="flex-1">$2</span></div>');
+
+            // 6. 處理換行
+            // 將兩個換行 (段落) 加上間距
+            html = html.replace(/\n\n/g, '<div class="h-3"></div>');
+            // 其餘單換行轉為 <br>
+            html = html.replace(/\n/g, '<br>');
+
+            // 7. 將隱藏的 LaTeX 公式安全地還原回原本的位置
+            html = html.replace(/__MATH_(\d+)__/g, (match, p1) => {
+                return mathMap[p1];
+            });
+
+            return html;
+        }
+
         // --- AI 助教整合 (Gemini API) ---
         async function askAI() {
-            // 取得當前輸入的 Key 或環境預設（若環境提供注入空字串機制）
-            const currentApiKey = document.getElementById('apiKeyInput').value.trim() || apiKey || "";
+            const currentApiKey = document.getElementById('apiKeyInput').value.trim() || apiKey;
             
+            if (!currentApiKey) {
+                document.getElementById('apiKeyInput').focus();
+                return showToast('請先輸入並儲存您的正式 API Key', 'error');
+            }
+
             const inputContent = document.getElementById('formulaInput').value.trim();
             if (!inputContent) return showToast('請輸入題目或公式', 'error');
 
             const panel = document.getElementById('aiResponsePanel');
             const loading = document.getElementById('aiLoading');
             const contentDiv = document.getElementById('aiContent');
+            const actionButtons = document.getElementById('aiActionButtons'); // 新增：抓取按鈕區塊
 
             panel.classList.remove('hidden');
             loading.classList.remove('hidden');
+            actionButtons.classList.add('hidden'); // 載入時先隱藏按鈕
             contentDiv.innerHTML = '';
 
             const prompt = `你是一位專業的微積分與數學教授。
@@ -714,7 +869,7 @@ ${inputContent}
 3. 語氣溫和具鼓勵性。`;
 
             try {
-                // 使用 gemini-3.8-flash 模型進行生成
+                // 使用指定模型 gemini-3.8-flash
                 const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${currentApiKey}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -731,10 +886,14 @@ ${inputContent}
                 const data = await response.json();
                 const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'AI 沒有回傳有效內容';
                 
-                // 處理並渲染 AI 回覆
-                contentDiv.innerHTML = aiText.replace(/\n/g, '<br>');
+                // 儲存原始文字供複製與儲存使用
+                window.currentRawAIText = aiText;
                 
-                // 針對 AI 回覆內容進行 KaTeX 渲染
+                // 呼叫安全格式化器，將 Markdown 轉為 HTML 而不破壞版面
+                const formattedHtml = formatAIResponse(aiText);
+                contentDiv.innerHTML = formattedHtml;
+                
+                // 針對 AI 回覆內容中的 LaTeX 進行 KaTeX 渲染
                 renderMathInElement(contentDiv, {
                     delimiters: [
                         {left: '$$', right: '$$', display: true},
@@ -745,9 +904,12 @@ ${inputContent}
                     throwOnError: false
                 });
 
+                // 解析完成且渲染後，顯示操作按鈕
+                actionButtons.classList.remove('hidden');
+
             } catch (error) {
                 console.error("AI API Error:", error);
-                contentDiv.innerHTML = `<span class="text-red-500"><i class="fa-solid fa-triangle-exclamation mr-2"></i>發生錯誤：${error.message}</span>`;
+                contentDiv.innerHTML = `<span class="text-red-500 font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>發生錯誤：${error.message}</span>`;
             } finally {
                 loading.classList.add('hidden');
             }
